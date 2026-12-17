@@ -25,7 +25,15 @@ exports.generateImage = asyncHandler(async (req, res) => {
 
   logger.info(`Prompt: ${prompt} and Resolution: ${resolution}`);
 
-  const cachedUrl = await redisClient.get(cacheKey);
+  // Cache is optional: if Redis is down, skip it instead of failing the request
+  let cachedUrl = null;
+  if (redisClient.isReady) {
+    try {
+      cachedUrl = await redisClient.get(cacheKey);
+    } catch (err) {
+      logger.warn(`Redis get failed, skipping cache: ${err.message}`);
+    }
+  }
 
   if (cachedUrl) {
     logger.info("Data is fetched from the cache");
@@ -44,7 +52,13 @@ exports.generateImage = asyncHandler(async (req, res) => {
 
   const uploadedImage = await uploadImage(buffer);
 
-  await redisClient.set(cacheKey, uploadedImage?.secure_url);
+  if (redisClient.isReady) {
+    try {
+      await redisClient.set(cacheKey, uploadedImage?.secure_url);
+    } catch (err) {
+      logger.warn(`Redis set failed, skipping cache: ${err.message}`);
+    }
+  }
 
   await Image.create({
     prompt,
